@@ -10,7 +10,7 @@ import DayCard from './components/DayCard.vue'
 import InstallBanner from './components/InstallBanner.vue'
 
 const settingsOpen = ref(false)
-const contact = ['contact', 'pleutpas.fr'].join('@')
+const contact = ['contact', 'pleutpas.qc'].join('@')
 const version = __APP_VERSION__
 
 watchEffect(() => { document.title = place.value.name + ' - Pleut pas ?' })

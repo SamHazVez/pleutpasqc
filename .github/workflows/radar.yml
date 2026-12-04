@@ -2,7 +2,7 @@ name: Frames radar Québec
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/27 * * * *'
   workflow_dispatch:
 
 permissions:
