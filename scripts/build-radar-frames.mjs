@@ -11,6 +11,8 @@ const WIDTH = 900
 const HEIGHT = 700
 const PAST_COUNT = 12
 const MAX_AGE_MS = 40 * 60 * 1000
+const REQUEST_TIMEOUT_MS = 60000
+const MAX_ATTEMPTS = 3
 
 const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
 const invMerc = (y) => (Math.atan(Math.exp(y)) - Math.PI / 4) * (360 / Math.PI)
@@ -37,11 +39,43 @@ function pngResponse(res, body) {
   return bytes
 }
 
-async function getCapabilities() {
-  const url = WMS + '?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities'
-  const res = await fetch(url, { signal: AbortSignal.timeout(60000) })
-  if (!res.ok) throw new Error('GetCapabilities HTTP ' + res.status)
-  return res.text()
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function retryRequest(label, request) {
+  let lastError
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      return await request()
+    } catch (error) {
+      lastError = error
+      if (attempt === MAX_ATTEMPTS) break
+      const delay = 1000 * 2 ** (attempt - 1)
+      console.warn(label + ' échoué (tentative ' + attempt + '/' + MAX_ATTEMPTS + '), nouvel essai dans ' + delay + ' ms')
+      await wait(delay)
+    }
+  }
+  const detail = lastError instanceof Error ? ': ' + lastError.message : ''
+  throw new Error(label + ' impossible après ' + MAX_ATTEMPTS + ' tentatives' + detail, { cause: lastError })
+}
+
+async function getCapabilities(layer) {
+  const params = new URLSearchParams({
+    SERVICE: 'WMS',
+    VERSION: '1.3.0',
+    REQUEST: 'GetCapabilities',
+    LAYERS: layer,
+  })
+  const url = WMS + '?' + params
+  return retryRequest('GetCapabilities ' + layer, async () => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    const xml = await res.text()
+    const type = res.headers.get('content-type') || ''
+    if (!res.ok || !type.includes('xml') || !xml.includes('<WMS_Capabilities')) {
+      const detail = xml.slice(0, 300).replace(/\s+/g, ' ')
+      throw new Error('HTTP ' + res.status + ' ' + type + ' ' + detail)
+    }
+    return xml
+  })
 }
 
 function layerBlock(xml, name) {
@@ -91,8 +125,10 @@ async function getPng(layer, time) {
     EXCEPTIONS: 'XML',
     TIME: iso,
   })
-  const res = await fetch(WMS + '?' + params, { signal: AbortSignal.timeout(60000) })
-  return pngResponse(res, await res.arrayBuffer())
+  return retryRequest('GetMap ' + layer + ' ' + iso, async () => {
+    const res = await fetch(WMS + '?' + params, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+    return pngResponse(res, await res.arrayBuffer())
+  })
 }
 
 function fileName(time, suffix) {
@@ -104,9 +140,12 @@ function frame(time, file, model) {
 }
 
 async function main() {
-  const xml = await getCapabilities()
-  const observedTimes = timesFor(xml, LAYERS.observed)
-  const extrapolatedTimes = timesFor(xml, LAYERS.extrapolated)
+  const [observedXml, extrapolatedXml] = await Promise.all([
+    getCapabilities(LAYERS.observed),
+    getCapabilities(LAYERS.extrapolated),
+  ])
+  const observedTimes = timesFor(observedXml, LAYERS.observed)
+  const extrapolatedTimes = timesFor(extrapolatedXml, LAYERS.extrapolated)
   const now = Date.now()
   const pastTimes = observedTimes.filter((t) => t <= now).slice(-PAST_COUNT)
   const futureTimes = extrapolatedTimes.filter((t) => t > now)
