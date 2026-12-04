@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchForecastECCC } from './api'
+import { fetchForecastECCC, searchPlaces } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -53,5 +53,26 @@ describe('fetchForecastECCC', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
 
     await expect(fetchForecastECCC({ name: 'Lac éloigné', lat: 50, lon: -70 }, Date.now())).resolves.toBeNull()
+  })
+})
+
+describe('searchPlaces', () => {
+  it('returns Quebec results from Photon without requiring a second provider response', async () => {
+    const response = {
+      ok: true,
+      json: async () => ({
+        features: [{
+          geometry: { coordinates: [-73.5674, 45.5019] },
+          properties: { name: 'Montréal', county: 'Montréal', countrycode: 'CA' },
+        }],
+      }),
+    } as Response
+    const request = vi.fn().mockResolvedValue(response)
+    vi.stubGlobal('fetch', request)
+
+    await expect(searchPlaces('Montréal')).resolves.toEqual([
+      { name: 'Montréal', lat: 45.5019, lon: -73.5674, area: 'Montréal', kind: 'town' },
+    ])
+    expect(request).toHaveBeenCalledOnce()
   })
 })

@@ -299,35 +299,28 @@ export async function sampleFramePoints(frame: FutureFrame, points: Place[]): Pr
 }
 
 const PHOTON = 'https://photon.komoot.io'
-// un geocodeur qui traine ne doit pas retenir les resultats de l'autre : 6 s au plus,
-// et 1,5 s de grace une fois que le premier a repondu
+// un geocodeur lent ne doit pas bloquer la recherche plus de 6 s
 const GEO_TIMEOUT_MS = 6000
-const GEO_GRACE_MS = 1500
-function geoSignal(signal?: AbortSignal): AbortSignal {
+
+async function geoFetch(url: string, signal?: AbortSignal): Promise<Response> {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(new DOMException('geocodeur trop lent', 'TimeoutError')), GEO_TIMEOUT_MS)
   ctl.signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
-  if (signal?.aborted) ctl.abort(signal.reason)
-  else signal?.addEventListener('abort', () => ctl.abort(signal.reason), { once: true })
-  return ctl.signal
+  const onAbort = () => ctl.abort(signal?.reason)
+  if (signal?.aborted) onAbort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await fetch(url, { signal: ctl.signal })
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
 }
-
-const geoFetch = (url: string, signal?: AbortSignal) => fetch(url, { signal: geoSignal(signal) })
 
 function nearParams(near?: GeoNear): string {
   return near ? '&lat=' + near.lat + '&lon=' + near.lon : ''
 }
 
-async function settleWithGrace<T>(ps: Promise<T>[], graceMs: number): Promise<PromiseSettledResult<T>[]> {
-  const wrapped = ps.map((p): Promise<PromiseSettledResult<T>> => p.then(
-    (value) => ({ status: 'fulfilled', value }),
-    (reason) => ({ status: 'rejected', reason }),
-  ))
-  await Promise.race(wrapped)
-  const late = new Promise<PromiseSettledResult<T>>((resolve) =>
-    setTimeout(() => resolve({ status: 'rejected', reason: new Error('geocodeur trop lent') }), graceMs))
-  return Promise.all(wrapped.map((w) => Promise.race([w, late])))
-}
 const PHOTON_BBOX = [QUEBEC_BOUNDS[0][1], QUEBEC_BOUNDS[0][0], QUEBEC_BOUNDS[1][1], QUEBEC_BOUNDS[1][0]].join(',')
 
 interface PhotonFeature {
@@ -370,47 +363,14 @@ async function searchPhoton(q: string, near?: GeoNear, signal?: AbortSignal): Pr
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 export async function searchPlaces(q: string, near?: GeoNear, signal?: AbortSignal): Promise<GeoResult[]> {
-  const [photon, addr] = await settleWithGrace<GeoResult[] | PhotonResult[]>([
-    searchPhoton(q, near, signal),
-  ], GEO_GRACE_MS)
+  const photon = await searchPhoton(q, near, signal)
   if (signal?.aborted) throw new DOMException('recherche annulee', 'AbortError')
-  if (photon.status === 'rejected') throw photon.reason
   const inZone = (r: GeoResult) => r.name && inQuebecBounds(r.lat, r.lon)
-  const photonList = (photon.status === 'fulfilled' ? photon.value as PhotonResult[] : [])
+  const photonList = photon
     .map(({ name, lat, lon, area, kind }) => ({ name, lat, lon, area, kind }))
     .filter(inZone)
-  const addrList = (addr.status === 'fulfilled' ? addr.value as GeoResult[] : []).filter(inZone)
   const wanted = fold(q.trim())
   const exact = [...photonList].filter((r) => fold(r.name) === wanted)
-  const rest = [...addrList, ...photonList].filter((r) => !exact.includes(r))
+  const rest = photonList.filter((r) => !exact.includes(r))
   return [...exact, ...rest].slice(0, 5)
-}
-
-// Echantillonne une frame radar (PNG publiee par le pipeline Quebec, lignes reechantillonnees
-// en Mercator) au-dessus du lieu : fenetre 3x3 px (~5 km), renvoie l'intensite la plus
-// forte trouvee (mm / 15 min de la palette, 0 si aucun pixel colore), null hors de la frame
-export async function sampleFrameMm(frame: FutureFrame, lat: number, lon: number): Promise<number | null> {
-  const [[south, west], [north, east]] = frame.bounds
-  if (lat <= south || lat >= north || lon <= west || lon >= east) return null
-  const res = await fetch(frame.url)
-  if (!res.ok) throw new Error('frame pluie http ' + res.status)
-  const bmp = await createImageBitmap(await res.blob())
-  const cv = document.createElement('canvas')
-  cv.width = bmp.width
-  cv.height = bmp.height
-  const ctx = cv.getContext('2d')
-  if (!ctx) throw new Error('canvas 2d indisponible')
-  ctx.drawImage(bmp, 0, 0)
-  const x = Math.floor(((lon - west) / (east - west)) * bmp.width)
-  const y = Math.floor(((merc(north) - merc(lat)) / (merc(north) - merc(south))) * bmp.height)
-  const x0 = Math.max(0, x - 1)
-  const y0 = Math.max(0, y - 1)
-  const img = ctx.getImageData(x0, y0, Math.min(bmp.width - 1, x + 1) - x0 + 1, Math.min(bmp.height - 1, y + 1) - y0 + 1)
-  let max = 0
-  for (let i = 0; i < img.data.length; i += 4) {
-    if (img.data[i + 3] !== 255) continue
-    const step = STEP_COLORS.find((c) => c.rgb[0] === img.data[i] && c.rgb[1] === img.data[i + 1] && c.rgb[2] === img.data[i + 2])
-    if (step && step.mm > max) max = step.mm
-  }
-  return max
 }
