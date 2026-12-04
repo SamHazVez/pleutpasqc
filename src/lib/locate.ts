@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { setDest, setPlace } from '../store'
 import { reverseGeocodeName } from './api'
-import { inFranceBounds } from './meteo'
+import { inQuebecBounds } from './meteo'
 
 export const geolocSupported = 'geolocation' in navigator
 const STORED_DECIMALS = 3
@@ -11,8 +11,8 @@ export function getPosition(): Promise<{ lat: number; lon: number }> {
     navigator.geolocation.getCurrentPosition((pos) => {
       const lat = pos.coords.latitude
       const lon = pos.coords.longitude
-      if (inFranceBounds(lat, lon)) resolve({ lat, lon })
-      else reject(new Error('Position hors de la zone couverte (France et pays voisins).'))
+      if (inQuebecBounds(lat, lon)) resolve({ lat, lon })
+      else reject(new Error('Position hors de la zone couverte (Québec).'))
     }, (err) => {
       reject(new Error(err.code === err.PERMISSION_DENIED
         ? 'Géolocalisation refusée (autorise-la dans le navigateur, et il faut du HTTPS).'

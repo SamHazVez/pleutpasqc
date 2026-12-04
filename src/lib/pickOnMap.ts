@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Map as LeafletMap } from 'leaflet'
 import { dest, place, setDest, setPlace } from '../store'
 import { reverseGeocodeName } from './api'
-import { coordsName, inFranceBounds, type Place } from './meteo'
+import { coordsName, inQuebecBounds, type Place } from './meteo'
 
 export const PICK_ZOOM = 13
 const PICK_DEBOUNCE_MS = 400
@@ -61,7 +61,7 @@ export function usePickOnMap() {
     seq++
     pending.value = null
     name.value = null
-    outside.value = !inFranceBounds(spot.lat, spot.lon)
+    outside.value = !inQuebecBounds(spot.lat, spot.lon)
     if (outside.value) {
       resolving.value = false
       return
@@ -76,7 +76,7 @@ export function usePickOnMap() {
     const c = m.getCenter()
     at.value = { lat: round(c.lat), lon: round(c.lng) }
     name.value = from?.name ?? null
-    outside.value = !inFranceBounds(at.value.lat, at.value.lon)
+    outside.value = !inQuebecBounds(at.value.lat, at.value.lon)
     resolving.value = !from && !outside.value
     pending.value = null
     picking.value = true

@@ -8,8 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "data": "node --env-file-if-exists=.env.local scripts/build-rain-frames.mjs",
-    "piaf": "node --env-file-if-exists=.env.local scripts/build-piaf-frames.mjs"
+    "radar": "node scripts/build-radar-frames.mjs"
   },
   "dependencies": {
     "geotiff": "^3.0.5",

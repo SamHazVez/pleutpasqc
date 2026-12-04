@@ -5,55 +5,32 @@ OUI / BRUINE / PLUIE selon la pluie sur la durée du trajet, prévision fine sur
 heures (un appui sur une case règle l'heure de départ), carte animée (pluie observée puis prévue, agrandissable en plein écran) vue de la suite de la journée et tendance des quatre jours suivants (départ le matin et le soir, aux heures de son choix),
 pour un départ maintenant ou à l'heure de son choix (retour du soir, lendemain matin) ;
 sous BRUINE ou PLUIE, le temps passé sous la pluie sur le trajet ("5 min sur 25") ;
-orage, neige, risque de verglas ou brouillard annoncés par Météo-France et nuit au départ ou pendant le trajet indiqués sous le verdict (lever et coucher calculés localement),
+orage, neige, risque de verglas ou brouillard annoncés par Environnement et Changement climatique Canada et nuit au départ ou pendant le trajet indiqués sous le verdict (lever et coucher calculés localement),
 thème sombre ou clair (lisible en plein soleil), automatique ou au choix,
 lieux et trajets favoris (étoile à côté du lieu) rappelés d'un appui (et depuis le menu de l'icône sur Android), partage d'un lieu ou d'un trajet par lien, rappel facultatif dans l'agenda (fichier .ics, sans serveur).
 Lieu choisi au premier lancement (géolocalisation, recherche de ville ou d'adresse, épingle posée sur la carte, ou URL), mémorisé sur l'appareil,
 arrivée facultative (la pluie est alors lue tout le long du trajet, en ligne droite, à
 l'heure où l'on passe à chaque endroit, et le vent devient "de face", "de dos" ou "de
 travers", la durée proposée suit le mode de déplacement réglé dans les préférences : à pied, à vélo ou en vélo électrique),
-zone couverte : France métropolitaine et pays voisins jusqu'aux bords des grilles Météo-France
-(Belgique, Luxembourg, Suisse, sud-ouest de l'Allemagne, nord de l'Italie, Catalogne, sud de
-l'Angleterre). Hors de France, la source "pluie dans l'heure" est muette et le verdict repose
-sur PIAF et Open-Meteo.
+zone couverte : Québec
 
-Site 100 % statique, en ligne sur https://pleutpas.fr
+Site 100 % statique, en ligne sur https://samhazvez.github.io/pleutpasqc/
 
 ## Données
 
-Trois familles de sources, par ordre d'autorité sur le verdict :
+Trois familles de sources :
 
-1. Météo-France "pluie dans l'heure" fait foi sur le moment présent (pas de 5 min sur
-   environ 1 h).
-2. PIAF (portail API Météo-France) : lame d'eau qui fusionne extrapolation radar et
-   modèle, nouveau run toutes les 5 min. Elle alimente la carte (1 h de passé et la
-   prévision jusqu'à +3 h) et sert de repli au verdict quand la source 1 est muette.
-   AROME-PI (pas de 15 min) prend le relais sur la carte au-delà, jusqu'à environ +6 h.
-3. Prévision Météo-France (endpoint de l'application mobile, comme la pluie dans l'heure,
-   pas horaire sur environ 36 h puis 3 h) : au-delà de l'heure couverte par la source 1,
-   pour la suite de la journée, et pour la température, le ressenti, le vent et la
-   probabilité de pluie par tranche de 3 h. Open-Meteo (minutely_15 et hourly, pas de
-   15 min) reste la source hors de France et le repli silencieux si Météo-France ne répond
-   pas ; les composants lisent une prévision point unifiée sans connaître la source.
+1. Radar et extrapolation MSC GeoMet d'Environnement et Changement climatique Canada.
+2. Open-Meteo avec le modèle GEM pour les précipitations détaillées et les prévisions
+   ponctuelles.
+3. La collection City Page Weather d'ECCC fournit les conditions horaires et les alertes.
+4. Photon pour la recherche de lieux au Québec, avec des données OpenStreetMap.
 
-À titre d'information, sans effet sur le verdict : la neige, la pluie verglaçante ou le
-risque de verglas des deux prochaines heures, lus sur la prévision Météo-France (endpoint de
-l'application mobile, comme la pluie dans l'heure, France seulement).
-
-Avec une arrivée, le trajet est une ligne droite échantillonnée dans l'espace et le temps
-(25 positions, une image par instant de passage) : Météo-France "pluie dans l'heure" aux deux
-extrémités, images PIAF puis AROME-PI entre les deux, Open-Meteo de l'extrémité la plus proche
-en dernier recours. Pas de calcul d'itinéraire : les images servies ont des pixels d'environ
-1,5 x 2,2 km et sont lues sur une fenêtre de 3 x 3 pixels, un vrai itinéraire urbain s'écarte
-de la ligne droite de moins que ça.
-
-La recherche de lieu interroge le géocodage de la Géoplateforme (Base Adresse Nationale,
-communes puis rues et numéros, département affiché entre parenthèses, résultats classés par
-proximité du lieu courant) et, pour les pays voisins,
-Photon (komoot, données OpenStreetMap, pays affiché entre parenthèses) ; après
-géolocalisation ou choix à l'épingle sur la carte, l'adresse vient du géocodage inverse de
-la Géoplateforme, la commune de l'API Découpage administratif (geo.api.gouv.fr), puis
-de Photon hors de France.
+Les données radar extrapolées représentent le déplacement des échos existants et ne
+constituent pas une prévision complète. La couverture radar et l'horizon d'extrapolation
+sont limités. Le flux City Page Weather d'ECCC couvre une sélection de villes; les
+précipitations à 15 minutes et la probabilité de pluie viennent d'Open-Meteo, même
+lorsque les conditions horaires d'ECCC sont indisponibles.
 
 Le site est une PWA installable (bandeau "Ajoute Pleut pas ? à ton écran d'accueil" à la
 première visite), sans serveur ni notification push.
@@ -62,12 +39,10 @@ première visite), sans serveur ni notification push.
 
 - Front : Vue 3, TypeScript, Vite, Tailwind CSS 4, Leaflet, PWA via vite-plugin-pwa.
   Aucune clé ni secret côté front.
-- Pipelines de données : deux workflows GitHub Actions ([piaf.yml](.github/workflows/piaf.yml),
-  [data.yml](.github/workflows/data.yml)) téléchargent les grilles WCS Météo-France,
-  les colorisent en PNG (palette partagée [src/lib/palette.json](src/lib/palette.json),
-  la même que la timeline) et publient frames et manifest sur les branches orphelines
-  `piaf` et `data`, servies au front par raw.githubusercontent.com. La clé du portail
-  API Météo-France (gratuite) est stockée en secret de repo `MF_API_KEY`.
+- Pipelines de données : les workflows GitHub Actions téléchargent les données radar
+  MSC GeoMet, produisent les frames et un manifeste, puis les publient sur une branche
+  de données servie au front par raw.githubusercontent.com. Les prévisions Open-Meteo
+  sont appelées directement depuis le front.
 
 ## Développement
 
@@ -79,8 +54,6 @@ npm run dev
 `npm run build` inclut le typecheck (vue-tsc). `npm test` lance les tests vitest de la
 logique métier (`src/lib/meteo.test.ts`, `src/lib/sun.test.ts`), exécutés aussi par la CI.
 Pour générer les frames en local,
-mettre la clé dans `.env.local` (`MF_API_KEY=...`, fichier non versionné) puis
-`npm run piaf` ou `npm run data`.
 
 ## Versions
 
@@ -90,9 +63,7 @@ Le site est déployé sur GitHub Pages à chaque tag `vX.Y.Z` (workflow
 
 ## Attributions
 
-Prévisions [Open-Meteo](https://open-meteo.com/) (CC-BY 4.0), pluie dans l'heure,
-lame d'eau et prévisions PIAF / AROME-PI [Météo-France](https://meteofrance.com/)
-(Licence Ouverte), lieux [Base Adresse Nationale](https://adresse.data.gouv.fr/) et
-[API Découpage administratif](https://geo.api.gouv.fr/decoupage-administratif) (Licence
-Ouverte), hors de France [Photon](https://photon.komoot.io/) (données OpenStreetMap, ODbL),
-fond de carte [OpenStreetMap](https://www.openstreetmap.org/).
+Radar et conditions horaires [Environnement et Changement climatique Canada](https://weather.gc.ca/)
+(licence de données ouvertes), prévisions [Open-Meteo](https://open-meteo.com/) (CC-BY 4.0),
+lieux [Photon](https://photon.komoot.io/) (données OpenStreetMap, ODbL), fond de carte
+[OpenStreetMap](https://www.openstreetmap.org/).

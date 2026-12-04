@@ -3,7 +3,7 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dest, futureRain, recenterTick, setDest } from '../store'
-import { bearingDeg, fmtHM, FRANCE_BOUNDS, type Place } from '../lib/meteo'
+import { bearingDeg, fmtHM, QUEBEC_BOUNDS, type Place } from '../lib/meteo'
 import { rainLayer, type RainLayer } from '../lib/rainLayer'
 import { loadFrameImage } from '../lib/api'
 import { PICK_ZOOM, usePickOnMap } from '../lib/pickOnMap'
@@ -24,7 +24,7 @@ let pickBtn: HTMLAnchorElement | null = null
 let locateBtn: HTMLAnchorElement | null = null
 let framed: { center: L.LatLng; zoom: number } | null = null
 const FRAMED_TOLERANCE_PX = 3
-const MAX_BOUNDS = L.latLngBounds(FRANCE_BOUNDS).pad(0.05)
+const MAX_BOUNDS = L.latLngBounds(QUEBEC_BOUNDS).pad(0.05)
 const locating = ref(false)
 let meMarker: L.CircleMarker | null = null
 const mapMsg = ref('')
@@ -374,13 +374,13 @@ onMounted(() => {
   }).setView(here, POINT_ZOOM)
   L.control.zoom({ position: 'topright', zoomInTitle: 'Zoomer', zoomOutTitle: 'Dézoomer' }).addTo(map)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: MAX_ZOOM, attribution: '© OpenStreetMap | Météo-France',
+    maxZoom: MAX_ZOOM, attribution: '© OpenStreetMap | Environnement et Changement climatique Canada',
   }).addTo(map)
   mapControls().addTo(map)
   meMarker = L.circleMarker([0, 0], {
     radius: 6, color: '#fff', weight: 2, fillColor: '#2bb673', fillOpacity: 1, interactive: false,
   })
-  layer = rainLayer(FRANCE_BOUNDS, { opacity: 0.85, zIndex: 5 }).addTo(map)
+  layer = rainLayer(QUEBEC_BOUNDS, { opacity: 0.85, zIndex: 5 }).addTo(map)
   marker = L.circleMarker(here, {
     radius: 7, color: '#fff', weight: 2, fillColor: PIN_COLOR, fillOpacity: 1,
   }).addTo(map)

@@ -96,11 +96,11 @@ const updatedText = computed(() => fetchedAt.value === null
       </summary>
       <p class="mt-2.5">Pleut pas ? répond à une question simple : partir maintenant, ou plutôt à quelle heure ? Le verdict, OUI, BRUINE ou PLUIE, dépend de la pluie attendue sur la durée de ton trajet.</p>
       <ul class="mt-2 list-disc pl-5">
-        <li>La pluie de la dernière heure au radar, puis la prévision minute par minute (Météo-France pluie dans l'heure, PIAF et AROME), puis la prévision Météo-France heure par heure (Open-Meteo hors de France).</li>
-        <li>À titre d'information sous le verdict : orage, neige, risque de verglas ou brouillard annoncés par Météo-France pour les deux prochaines heures, et heure du lever du jour ou de la tombée de la nuit.</li>
-        <li>Les deux prochaines heures en cases de cinq minutes, puis la suite de la journée heure par heure, à partir de maintenant ou de l'heure de départ choisie en touchant une case des deux prochaines heures, ou "Départ maintenant" au bas du verdict. En bas de page, la tendance des quatre jours suivants pour un départ le matin et le soir, aux heures de ton choix (France seulement).</li>
+        <li>La pluie observée au radar puis sa prévision par extrapolation, complétées par les précipitations à 15 minutes et la probabilité de pluie d'Open-Meteo.</li>
+        <li>À titre d'information sous le verdict : conditions horaires et alertes d'Environnement et Changement climatique Canada, ainsi que l'heure du lever du jour ou de la tombée de la nuit.</li>
+        <li>Les deux prochaines heures en cases de cinq minutes, puis la suite de la journée heure par heure, à partir de maintenant ou de l'heure de départ choisie en touchant une case des deux prochaines heures, ou "Départ maintenant" au bas du verdict. En bas de page, la tendance des quatre jours suivants pour un départ le matin et le soir, aux heures de ton choix.</li>
         <li>Avec une arrivée, ajoutée en touchant le nom du lieu en haut de l'écran, la pluie est lue tout le long du trajet, en ligne droite, à l'heure où tu passes à chaque endroit (précision d'environ 2 km). La durée proposée dépend de ton mode de déplacement, à pied, à vélo ou en vélo électrique, à régler dans les préférences.</li>
-        <li>France métropolitaine et pays voisins, choix de la ville, géolocalisation ou épingle posée sur la carte, lieux et trajets favoris rappelés d'un appui, installable comme une application sur le téléphone.</li>
+        <li>Québec, choix de la ville, géolocalisation ou épingle posée sur la carte, lieux et trajets favoris rappelés d'un appui, installable comme une application sur le téléphone.</li>
       </ul>
     </details>
   </main>
@@ -114,15 +114,12 @@ const updatedText = computed(() => fetchedAt.value === null
     <PrefsSheet :open="prefsOpen" :place="place" :edit="prefsEdit" @close="prefsOpen = false" />
   </template>
   <footer class="mx-auto flex max-w-[640px] flex-wrap items-center justify-center gap-x-3 px-3.5 pb-7 text-[11px] leading-4 text-dim desk:max-w-[860px] [&_a]:inline-block [&_a]:py-1">
-    <span><a class="underline" href="https://meteofrance.com/" target="_blank" rel="noopener" title="Pluie dans l'heure, prévision, PIAF et AROME-PI">Météo-France</a>
-      (<a class="underline" href="https://www.etalab.gouv.fr/licence-ouverte-open-licence" target="_blank" rel="noopener">Licence Ouverte</a>)</span>
-    <a class="underline" href="https://adresse.data.gouv.fr/" target="_blank" rel="noopener" title="Recherche de communes">Base Adresse Nationale</a>
-    <a class="underline" href="https://geo.api.gouv.fr/decoupage-administratif" target="_blank" rel="noopener" title="Commune d'un point">geo.api.gouv.fr</a>
-    <a class="underline" href="https://photon.komoot.io/" target="_blank" rel="noopener" title="Communes hors de France, données OpenStreetMap">Photon</a>
+    <span><a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+      (<a class="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</span>
+    <a class="underline" href="https://eccc-msc.github.io/open-data/" target="_blank" rel="noopener">Environnement et Changement climatique Canada</a>
+    <a class="underline" href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a>
     <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" title="Fonds de carte et lieux, ODbL">© OpenStreetMap contributors</a>
     <a class="underline" href="mailto:contact@pleutpas.fr" title="Un retour, une idée">contact@pleutpas.fr</a>
     <a class="underline" href="https://github.com/jlzdev/pleutpas/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="Nouveautés et code source">v{{ version }}</a>
-    <span><a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener" title="Prévisions hors de France et en secours">Open-Meteo</a>
-      (<a class="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), repli</span>
   </footer>
 </template>

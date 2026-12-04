@@ -23,6 +23,7 @@ function preloadChunks(names: string[]): Plugin {
 }
 
 export default defineConfig({
+  base: '/pleutpasqc/',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     preloadChunks(['RadarCard']),

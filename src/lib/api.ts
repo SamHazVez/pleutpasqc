@@ -1,12 +1,11 @@
 import palette from './palette.json'
 import {
   cleanName,
-  FRANCE_BOUNDS,
+  QUEBEC_BOUNDS,
   HOUR_MS,
-  inFranceBounds,
+  inQuebecBounds,
   INTENSITY_MIN,
   type ConditionSpan,
-  type MfEntry,
   type MfForecast,
   type Place,
   type PointForecast,
@@ -29,6 +28,12 @@ interface OpenMeteoPayload {
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const asRecord = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? v as Record<string, unknown> : {}
+const frString = (v: unknown): string => {
+  const fr = asRecord(v).fr
+  return typeof fr === 'string' ? fr : ''
+}
 
 export interface FutureFrame {
   time: number
@@ -37,8 +42,7 @@ export interface FutureFrame {
 }
 
 export interface FutureRain {
-  piafRun: string | null
-  aromeRun: string | null
+  radarRun: string | null
   past: FutureFrame[]
   frames: FutureFrame[]
 }
@@ -55,9 +59,6 @@ export interface GeoNear {
   lat: number
   lon: number
 }
-
-// endpoint de l'app mobile Meteo-France, token public partage (non officiel, peut casser sans preavis)
-const MF_TOKEN = '__Wj7dVSTjV9YGu1guveLyDq0g7S7TfTjaHBTPTpO0kj8__'
 
 function fromOpenMeteo(p: OpenMeteoPayload, nowMs: number): PointForecast {
   const m = p.minutely_15
@@ -95,24 +96,13 @@ export async function fetchWeather(places: Place[], nowMs: number): Promise<Poin
     + '&minutely_15=precipitation,temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m'
     + '&hourly=precipitation_probability'
     + '&forecast_days=2&timezone=auto&timeformat=unixtime'
-  const res = await fetch(url)
+  const res = await earlyFetch(url)
   if (!res.ok) throw new Error('open-meteo http ' + res.status)
   const data = await res.json()
   // Open-Meteo renvoie un objet pour un lieu et une liste au-dela
   const list: OpenMeteoPayload[] = Array.isArray(data) ? data : [data]
   if (list.length !== places.length) throw new Error('open-meteo : ' + list.length + ' lieux au lieu de ' + places.length)
   return list.map((p) => fromOpenMeteo(p, nowMs))
-}
-
-export interface RainResult {
-  entries: MfEntry[] | null
-  dept: string | null
-}
-
-const DEPT_RE = /^(\d{2}|2A|2B)$/
-
-function deptOf(v: unknown): string | null {
-  return typeof v === 'string' && DEPT_RE.test(v) ? v : null
 }
 
 declare global {
@@ -129,135 +119,80 @@ function earlyFetch(url: string): Promise<Response> {
   }
   return fetch(url)
 }
-
-export async function fetchRain(place: Place): Promise<RainResult> {
-  const res = await earlyFetch('https://webservice.meteofrance.com/rain?lat=' + place.lat
-    + '&lon=' + place.lon + '&token=' + MF_TOKEN)
-  if (!res.ok) throw new Error('meteofrance http ' + res.status)
-  const data = await res.json()
-  const dept = deptOf(data.position?.dept)
-  // meteofrance.com affiche le forecast meme quand rain_product_available vaut 0 (constate a Royan sous orage) : seule l'absence de forecast fait foi
-  if (!data.forecast || !data.forecast.length) return { entries: null, dept }
-  const f: { dt: number; rain: number; desc: string }[] = data.forecast
-  const entries: MfEntry[] = []
-  for (let i = 0; i < f.length; i++) {
-    const start = f[i].dt * 1000
-    const dur = i + 1 < f.length ? (f[i + 1].dt - f[i].dt) * 1000
-      : (i > 0 ? (f[i].dt - f[i - 1].dt) * 1000 : 600000)
-    entries.push({ start, end: start + dur, level: f[i].rain, desc: f[i].desc })
-  }
-  return { entries, dept }
-}
-
-const num = (v: unknown) => (isNum(v) ? v : 0)
 const timeOf = (v: unknown) => Date.parse(typeof v === 'string' ? v : '')
 
-type MfRecord = Record<string, unknown>
-const CUMUL_FIELDS: [rain: string, snow: string, durMin: number][] = [
-  ['rain_1h', 'snow_1h', 60], ['rain_3h', 'snow_3h', 180], ['rain_6h', 'snow_6h', 360],
-]
 
-// les cumuls MF portent sur la periode qui PRECEDE l'horodatage (deduit le 2026-11-14 : la
-// premiere valeur rain_3h tombe juste apres le passage du pas de 1 h au pas de 3 h)
-const cumulWindow = (tMs: number, durMin: number) => ({ start: tMs - durMin * 60000, end: tMs })
+const ECCC_URL = 'https://api.weather.gc.ca/collections/citypageweather-realtime/items'
+const ECCC_SEARCH_DEG = 0.5
 
-function mfRain(entries: { f: MfRecord; t: number }[], nowMs: number): Slot[] {
-  const rain: Slot[] = []
-  for (const { f, t } of entries) {
-    const field = CUMUL_FIELDS.find(([r, s]) => isNum(f[r]) || isNum(f[s]))
-    if (!field) continue
-    const [r, s, dur] = field
-    const { start, end } = cumulWindow(t, dur)
-    const prev = rain[rain.length - 1]
-    if (end <= nowMs || (prev && start < prev.end)) continue
-    rain.push({ start, end, mm: (num(f[r]) + num(f[s])) * INTENSITY_MIN / dur })
-  }
-  return rain
+function ecccUrl(lat: number, lon: number): string {
+  const r = ECCC_SEARCH_DEG
+  return ECCC_URL + '?f=json&lang=fr-CA&limit=100&bbox='
+    + [lon - r, lat - r, lon + r, lat + r].join(',')
 }
 
-function mfConditions(entries: { f: MfRecord; t: number }[], nowMs: number): ConditionSpan[] {
-  const out: ConditionSpan[] = []
-  for (let i = 0; i < entries.length; i++) {
-    const { f, t } = entries[i]
-    const next = entries[i + 1]
-    const end = next ? next.t : t + (i > 0 ? t - entries[i - 1].t : HOUR_MS)
-    if (end <= nowMs || !isNum(f.T) || !isNum(f.wind_speed)) continue
-    const windKmh = f.wind_speed * 3.6
-    const gustKmh = num(f.wind_speed_gust) * 3.6
-    out.push({
-      start: t, end, tempC: f.T, feelsC: isNum(f.T_windchill) ? f.T_windchill : f.T,
-      windKmh, gustKmh: gustKmh > 0 ? gustKmh : windKmh,
-      windFrom: isNum(f.wind_direction) && f.wind_direction >= 0 ? f.wind_direction : null,
-    })
-  }
-  return out
+function squaredDistance(lat: number, lon: number, otherLat: number, otherLon: number): number {
+  const dx = (lon - otherLon) * Math.cos(lat * Math.PI / 180)
+  const dy = lat - otherLat
+  return dx * dx + dy * dy
 }
 
-function mfProba(list: MfRecord[], nowMs: number): ProbaSpan[] {
-  const out: ProbaSpan[] = []
-  let prevT = NaN
-  for (const h of list) {
-    const t = timeOf(h.time)
-    if (!Number.isFinite(t)) continue
-    const spacingMin = Number.isFinite(prevT) ? (t - prevT) / 60000 : 180
-    prevT = t
-    const pick: [number, number] | null = spacingMin >= 360 && isNum(h.rain_hazard_6h) ? [h.rain_hazard_6h, 360]
-      : isNum(h.rain_hazard_3h) ? [h.rain_hazard_3h, 180]
-      : isNum(h.rain_hazard_6h) ? [h.rain_hazard_6h, 360] : null
-    if (!pick) continue
-    const { start, end } = cumulWindow(t, pick[1])
-    const prev = out[out.length - 1]
-    if (end <= nowMs || (prev && start < prev.end)) continue
-    out.push({ start, end, pct: pick[0] })
-  }
-  return out
-}
-
-// prevision de l'app mobile Meteo-France (meme webservice et meme token que /rain) : pas horaire
-// sur ~36 h puis 3 h et 6 h en France, pas de 3 h seulement hors de France ; un seul appel nourrit
-// la prevision point (pluie, conditions, probabilite) et l'info hiver (neige, risque de verglas)
-export async function fetchForecastMF(place: Place, nowMs: number): Promise<MfForecast | null> {
-  const res = await earlyFetch('https://webservice.meteofrance.com/v2/forecast?lat=' + place.lat
-    + '&lon=' + place.lon + '&lang=fr&token=' + MF_TOKEN)
-  if (!res.ok) throw new Error('meteofrance forecast http ' + res.status)
-  const data = await res.json()
-  const p = data.properties as MfRecord | undefined
-  if (!p || !Array.isArray(p.forecast)) return null
-  const entries = (p.forecast as MfRecord[])
-    .map((f) => ({ f, t: timeOf(f.time) }))
-    .filter((e) => Number.isFinite(e.t))
-  const probaList = Array.isArray(p.probability_forecast) ? (p.probability_forecast as MfRecord[]) : []
-  const hours = entries.map(({ f, t }, i) => ({
-    start: i > 0 ? entries[i - 1].t : t - HOUR_MS,
-    end: t,
-    snowCm: num(f.snow_1h) || num(f.snow_3h) || num(f.snow_6h),
-    desc: typeof f.weather_description === 'string' ? f.weather_description : '',
-  }))
-  const hazardTimes = probaList.map((h) => timeOf(h.time))
-  const hazards = probaList
-    .map((h, i) => {
-      const t = hazardTimes[i]
-      const prev = i > 0 ? hazardTimes[i - 1] : NaN
-      return { start: Number.isFinite(prev) ? prev : t - 3 * HOUR_MS, end: t, freezingPct: num(h.freezing_hazard) }
-    })
-    .filter((h) => Number.isFinite(h.end))
+function alertHour(raw: unknown, nowMs: number): MfForecast['hours'][number] | null {
+  const warning = asRecord(raw)
+  const text = [frString(warning.eventIssue), frString(warning.description)].join(' ').toLowerCase()
+  const folded = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const kind = folded.includes('orage') ? (folded.includes('veille') ? 'Risque d\'orage' : 'Orage')
+    : folded.includes('vergla') ? 'Pluie verglaçante'
+    : folded.includes('neige') ? 'Neige'
+    : folded.includes('brouillard') ? 'Brouillard' : null
+  if (!kind) return null
+  const expiry = timeOf(frString(warning.expiryTime))
+  if (Number.isFinite(expiry) && expiry <= nowMs) return null
   return {
-    dept: deptOf(p.french_department),
-    country: typeof p.country === 'string' ? p.country : null,
-    hours,
-    hazards,
-    point: {
-      source: 'mf',
-      timezone: typeof p.timezone === 'string' ? p.timezone : null,
-      rain: mfRain(entries, nowMs),
-      conditions: mfConditions(entries, nowMs),
-      proba: mfProba(probaList, nowMs),
-    },
+    start: nowMs,
+    end: Number.isFinite(expiry) ? expiry : nowMs + 2 * HOUR_MS,
+    snowCm: kind === 'Neige' ? 1 : 0,
+    desc: kind,
   }
 }
 
-const DATA_BASE: string = import.meta.env.VITE_DATA_BASE || 'https://raw.githubusercontent.com/jlzdev/pleutpas/data'
-const PIAF_BASE: string = import.meta.env.VITE_PIAF_BASE || 'https://raw.githubusercontent.com/jlzdev/pleutpas/piaf'
+export async function fetchForecastECCC(place: Place, nowMs: number): Promise<MfForecast | null> {
+  const res = await earlyFetch(ecccUrl(place.lat, place.lon))
+  if (!res.ok) throw new Error('ECCC citypage http ' + res.status)
+  const data: unknown = await res.json()
+  const features = Array.isArray(asRecord(data).features) ? asRecord(data).features as unknown[] : []
+  let nearest: { properties: Record<string, unknown>; distance: number } | null = null
+  for (const raw of features) {
+    const feature = asRecord(raw)
+    const coords = asRecord(feature.geometry).coordinates
+    if (!Array.isArray(coords) || !isNum(coords[0]) || !isNum(coords[1])) continue
+    const distance = squaredDistance(place.lat, place.lon, coords[1], coords[0])
+    if (!nearest || distance < nearest.distance) {
+      nearest = { properties: asRecord(feature.properties), distance }
+    }
+  }
+  if (!nearest) return null
+
+  const hourlyGroup = asRecord(nearest.properties.hourlyForecastGroup)
+  const rawHours = Array.isArray(hourlyGroup.hourlyForecasts) ? hourlyGroup.hourlyForecasts as unknown[] : []
+  const hours = rawHours.flatMap((raw) => {
+    const hour = asRecord(raw)
+    const start = timeOf(hour.timestamp)
+    const desc = frString(hour.condition)
+    if (!Number.isFinite(start) || start + HOUR_MS <= nowMs || !desc) return []
+    return [{ start, end: start + HOUR_MS, snowCm: /neige/i.test(desc) ? 1 : 0, desc }]
+  })
+  const warnings = Array.isArray(nearest.properties.warnings) ? nearest.properties.warnings as unknown[] : []
+  hours.push(...warnings.map((warning) => alertHour(warning, nowMs)).filter((h): h is MfForecast['hours'][number] => h !== null))
+
+  return {
+    dept: null,
+    country: 'CA',
+    hours,
+    hazards: [],
+  }
+}
+const RADAR_BASE: string = import.meta.env.VITE_RADAR_BASE || 'https://raw.githubusercontent.com/SamHazVez/pleutpasqc/radar'
 
 interface FrameManifest {
   run: string
@@ -278,23 +213,14 @@ async function fetchManifest(base: string): Promise<FrameManifest | null> {
   }
 }
 
-// PIAF (pas de 5 min, +3 h, run toutes les 5 min) porte le passe observe et le debut de
-// l'animation, AROME-PI (pas de 15 min, +6 h, run horaire) prolonge au-dela de la fin de PIAF
 export async function fetchFutureRain(): Promise<FutureRain | null> {
-  const [piaf, arome] = await Promise.all([
-    fetchManifest(PIAF_BASE).catch(() => null),
-    fetchManifest(DATA_BASE).catch(() => null),
-  ])
-  if (!piaf && !arome) return null
-  const lastPiaf = piaf ? piaf.frames[piaf.frames.length - 1].time : 0
+  if (!RADAR_BASE) return null
+  const radar = await fetchManifest(RADAR_BASE).catch(() => null)
+  if (!radar) return null
   return {
-    piafRun: piaf ? piaf.run : null,
-    aromeRun: arome ? arome.run : null,
-    past: piaf ? piaf.past : [],
-    frames: [
-      ...(piaf ? piaf.frames : []),
-      ...(arome ? arome.frames.filter((f) => f.time > lastPiaf) : []),
-    ],
+    radarRun: radar.run,
+    past: radar.past,
+    frames: radar.frames,
   }
 }
 
@@ -402,7 +328,7 @@ async function settleWithGrace<T>(ps: Promise<T>[], graceMs: number): Promise<Pr
     setTimeout(() => resolve({ status: 'rejected', reason: new Error('geocodeur trop lent') }), graceMs))
   return Promise.all(wrapped.map((w) => Promise.race([w, late])))
 }
-const PHOTON_BBOX = [FRANCE_BOUNDS[0][1], FRANCE_BOUNDS[0][0], FRANCE_BOUNDS[1][1], FRANCE_BOUNDS[1][0]].join(',')
+const PHOTON_BBOX = [QUEBEC_BOUNDS[0][1], QUEBEC_BOUNDS[0][0], QUEBEC_BOUNDS[1][1], QUEBEC_BOUNDS[1][0]].join(',')
 
 interface PhotonFeature {
   geometry: { coordinates: [number, number] }
@@ -410,15 +336,6 @@ interface PhotonFeature {
 }
 
 type PhotonResult = GeoResult & { fr: boolean }
-
-// commune contenant le point (API Decoupage administratif, polygone), fiable meme en
-// pleine campagne la ou le geocodage inverse par adresse ne renvoie rien
-async function communeName(lat: number, lon: number, signal?: AbortSignal): Promise<string | null> {
-  const res = await geoFetch('https://geo.api.gouv.fr/communes?lat=' + lat + '&lon=' + lon + '&fields=nom', signal)
-  if (!res.ok) throw new Error('communes http ' + res.status)
-  const data: { nom?: string }[] = await res.json()
-  return data[0]?.nom ?? null
-}
 
 async function photonName(lat: number, lon: number, signal?: AbortSignal): Promise<string | null> {
   const res = await geoFetch(PHOTON + '/reverse?lat=' + lat + '&lon=' + lon + '&lang=fr', signal)
@@ -428,70 +345,8 @@ async function photonName(lat: number, lon: number, signal?: AbortSignal): Promi
   return cleanName(p?.city ?? p?.name) || null
 }
 
-const ADDRESS_MAX_M = 200
-
-function addressLabel(street: string, city: string): string {
-  return cleanName(street.charAt(0).toUpperCase() + street.slice(1) + ', ' + city)
-}
-
-async function banAddressName(lat: number, lon: number, signal?: AbortSignal): Promise<string | null> {
-  const res = await geoFetch('https://data.geopf.fr/geocodage/reverse?index=address&limit=1&lat=' + lat + '&lon=' + lon, signal)
-  if (!res.ok) throw new Error('geocodage inverse http ' + res.status)
-  const data = await res.json()
-  const p = ((data.features || []) as BanFeature[])[0]?.properties
-  if (!p || !p.name || !p.city || p.type === 'municipality') return null
-  if (typeof p.distance !== 'number' || p.distance > ADDRESS_MAX_M) return null
-  return addressLabel(p.name, p.city) || null
-}
-
 export async function reverseGeocodeName(lat: number, lon: number, signal?: AbortSignal): Promise<string | null> {
-  const address = await banAddressName(lat, lon, signal).catch(() => null)
-  if (address) return address
-  const name = await communeName(lat, lon, signal).catch(() => null)
-  return name ?? photonName(lat, lon, signal).catch(() => null)
-}
-
-interface BanFeature {
-  geometry: { coordinates: [number, number] }
-  properties: { label: string; context?: string; type?: string; name?: string; city?: string; distance?: number }
-}
-
-// geocodage Geoplateforme (Base Adresse Nationale, successeur d'api-adresse.data.gouv.fr),
-// communes seulement ; le departement vient du champ context "70, Haute-Saone, Bourgogne..."
-const BAN = 'https://data.geopf.fr/geocodage/search?index=address&limit=20&q='
-
-function banArea(f: BanFeature): string {
-  return (f.properties.context ?? '').split(', ')[1] ?? ''
-}
-
-async function searchBan(q: string, near?: GeoNear, signal?: AbortSignal): Promise<GeoResult[]> {
-  const res = await geoFetch(BAN + encodeURIComponent(q) + '&type=municipality' + nearParams(near), signal)
-  if (!res.ok) throw new Error('geocodage http ' + res.status)
-  const data = await res.json()
-  return ((data.features || []) as BanFeature[]).map((f) => ({
-    name: cleanName(f.properties.label),
-    lon: f.geometry.coordinates[0],
-    lat: f.geometry.coordinates[1],
-    area: banArea(f),
-    kind: 'town' as const,
-  }))
-}
-
-async function searchBanAddresses(q: string, near?: GeoNear, signal?: AbortSignal): Promise<GeoResult[]> {
-  const res = await geoFetch(BAN + encodeURIComponent(q) + nearParams(near), signal)
-  if (!res.ok) throw new Error('geocodage http ' + res.status)
-  const data = await res.json()
-  return ((data.features || []) as BanFeature[])
-    .filter((f) => f.properties.type !== 'municipality' && f.properties.city)
-    .map((f) => {
-      return {
-        name: addressLabel(f.properties.name ?? '', f.properties.city ?? ''),
-        lon: f.geometry.coordinates[0],
-        lat: f.geometry.coordinates[1],
-        area: banArea(f),
-        kind: 'address' as const,
-      }
-    })
+  return photonName(lat, lon, signal).catch(() => null)
 }
 
 async function searchPhoton(q: string, near?: GeoNear, signal?: AbortSignal): Promise<PhotonResult[]> {
@@ -502,7 +357,7 @@ async function searchPhoton(q: string, near?: GeoNear, signal?: AbortSignal): Pr
   const seen = new Set<string>()
   const out: PhotonResult[] = []
   for (const f of (data.features || []) as PhotonFeature[]) {
-    const fr = f.properties.countrycode === 'FR'
+    const fr = f.properties.countrycode === 'CA'
     const name = cleanName(f.properties.name)
     const area = cleanName(fr ? f.properties.county : f.properties.country)
     if (!name || seen.has(name + '|' + area)) continue
@@ -514,26 +369,48 @@ async function searchPhoton(q: string, near?: GeoNear, signal?: AbortSignal): Pr
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-// la BAN complete par prefixe jusqu'a 20 communes : sans priorite au nom exact, "Gand"
-// (Belgique) serait chasse des 5 places par Gandrange, Gandelu...
 export async function searchPlaces(q: string, near?: GeoNear, signal?: AbortSignal): Promise<GeoResult[]> {
-  const [ban, photon, addr] = await settleWithGrace<GeoResult[] | PhotonResult[]>([
-    searchBan(q, near, signal),
+  const [photon, addr] = await settleWithGrace<GeoResult[] | PhotonResult[]>([
     searchPhoton(q, near, signal),
-    searchBanAddresses(q, near, signal),
   ], GEO_GRACE_MS)
   if (signal?.aborted) throw new DOMException('recherche annulee', 'AbortError')
-  if (ban.status === 'rejected' && photon.status === 'rejected') throw ban.reason
-  const inZone = (r: GeoResult) => r.name && inFranceBounds(r.lat, r.lon)
-  const banList = (ban.status === 'fulfilled' ? ban.value as GeoResult[] : []).filter(inZone)
+  if (photon.status === 'rejected') throw photon.reason
+  const inZone = (r: GeoResult) => r.name && inQuebecBounds(r.lat, r.lon)
   const photonList = (photon.status === 'fulfilled' ? photon.value as PhotonResult[] : [])
-    .filter((r) => ban.status === 'rejected' || !r.fr)
     .map(({ name, lat, lon, area, kind }) => ({ name, lat, lon, area, kind }))
     .filter(inZone)
   const addrList = (addr.status === 'fulfilled' ? addr.value as GeoResult[] : []).filter(inZone)
-  // communes au nom exact, communes BAN, adresses BAN, puis communes voisines Photon
   const wanted = fold(q.trim())
-  const exact = [...banList, ...photonList].filter((r) => fold(r.name) === wanted)
-  const rest = [...banList, ...addrList, ...photonList].filter((r) => !exact.includes(r))
+  const exact = [...photonList].filter((r) => fold(r.name) === wanted)
+  const rest = [...addrList, ...photonList].filter((r) => !exact.includes(r))
   return [...exact, ...rest].slice(0, 5)
+}
+
+// Echantillonne une frame radar (PNG publiee par le pipeline Quebec, lignes reechantillonnees
+// en Mercator) au-dessus du lieu : fenetre 3x3 px (~5 km), renvoie l'intensite la plus
+// forte trouvee (mm / 15 min de la palette, 0 si aucun pixel colore), null hors de la frame
+export async function sampleFrameMm(frame: FutureFrame, lat: number, lon: number): Promise<number | null> {
+  const [[south, west], [north, east]] = frame.bounds
+  if (lat <= south || lat >= north || lon <= west || lon >= east) return null
+  const res = await fetch(frame.url)
+  if (!res.ok) throw new Error('frame pluie http ' + res.status)
+  const bmp = await createImageBitmap(await res.blob())
+  const cv = document.createElement('canvas')
+  cv.width = bmp.width
+  cv.height = bmp.height
+  const ctx = cv.getContext('2d')
+  if (!ctx) throw new Error('canvas 2d indisponible')
+  ctx.drawImage(bmp, 0, 0)
+  const x = Math.floor(((lon - west) / (east - west)) * bmp.width)
+  const y = Math.floor(((merc(north) - merc(lat)) / (merc(north) - merc(south))) * bmp.height)
+  const x0 = Math.max(0, x - 1)
+  const y0 = Math.max(0, y - 1)
+  const img = ctx.getImageData(x0, y0, Math.min(bmp.width - 1, x + 1) - x0 + 1, Math.min(bmp.height - 1, y + 1) - y0 + 1)
+  let max = 0
+  for (let i = 0; i < img.data.length; i += 4) {
+    if (img.data[i + 3] !== 255) continue
+    const step = STEP_COLORS.find((c) => c.rgb[0] === img.data[i] && c.rgb[1] === img.data[i + 1] && c.rgb[2] === img.data[i + 2])
+    if (step && step.mm > max) max = step.mm
+  }
+  return max
 }

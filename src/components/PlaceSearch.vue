@@ -37,7 +37,7 @@ async function search(): Promise<void> {
     const found = await searchPlaces(q, props.near, controller.signal)
     if (seq !== searchSeq) return
     results.value = found
-    message.value = found.length ? '' : 'Aucun lieu trouvé pour "' + q + '" dans la zone couverte (France et pays voisins).'
+    message.value = found.length ? '' : 'Aucun lieu trouvé pour "' + q + '" dans la zone couverte (Québec).'
   } catch (e) {
     if (seq !== searchSeq || (e instanceof DOMException && e.name === 'AbortError')) return
     message.value = 'Recherche indisponible, vérifie ta connexion.'

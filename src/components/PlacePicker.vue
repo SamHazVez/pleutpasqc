@@ -55,7 +55,7 @@ async function search(): Promise<void> {
     if (seq !== searchSeq) return
     results.value = found
     resultsFor = q
-    message.value = found.length ? '' : 'Aucun lieu trouvé pour "' + q + '" dans la zone couverte (France et pays voisins).'
+    message.value = found.length ? '' : 'Aucun lieu trouvé pour "' + q + '" dans la zone couverte (Québec).'
   } catch (e) {
     if (seq !== searchSeq || (e instanceof DOMException && e.name === 'AbortError')) return
     message.value = 'Recherche indisponible, vérifie ta connexion.'

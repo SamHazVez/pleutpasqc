@@ -62,7 +62,7 @@ export interface MfForecast {
   country: string | null
   hours: MfHour[]
   hazards: MfHazard[]
-  point: PointForecast
+  point?: PointForecast
 }
 
 export interface InfoText {
@@ -165,9 +165,9 @@ export function bearingDeg(a: Place, b: Place): number {
 export const INTENSITY_MIN = palette.slotMin
 export const WET_MM = palette.wetMm
 export const LIGHT_MAX_MM = palette.lightMaxMm
-// bbox des frames Meteo-France (France metro et abords immediats), limite de la recherche,
+// bbox des frames, limite de la recherche,
 // de la geolocalisation et du deplacement de la carte
-export const FRANCE_BOUNDS: [[number, number], [number, number]] = [[41, -5.5], [51.5, 10]]
+export const QUEBEC_BOUNDS: [[number, number], [number, number]] = [[44.9, -79.8], [62.6, -57.1]]
 
 // convention des libelles d'adresse : "Rue, Commune"
 export function placeTown(p: Place): string {
@@ -192,7 +192,7 @@ export function routeLabel(a: Place, b: Place | null): string {
 }
 
 export function placeUrl(place: Place, dest: Place | null = null): string {
-  const base = 'https://pleutpas.fr/?lat=' + place.lat + '&lon=' + place.lon + '&nom=' + encodeURIComponent(place.name)
+  const base = 'https://pleutpas.qc/?lat=' + place.lat + '&lon=' + place.lon + '&nom=' + encodeURIComponent(place.name)
   return dest ? base + '&alat=' + dest.lat + '&alon=' + dest.lon + '&anom=' + encodeURIComponent(dest.name) : base
 }
 
@@ -205,8 +205,8 @@ export function cleanName(v: unknown): string {
   return v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60)
 }
 
-export function inFranceBounds(lat: number, lon: number): boolean {
-  const [[south, west], [north, east]] = FRANCE_BOUNDS
+export function inQuebecBounds(lat: number, lon: number): boolean {
+  const [[south, west], [north, east]] = QUEBEC_BOUNDS
   return lat >= south && lat <= north && lon >= west && lon <= east
 }
 
@@ -464,7 +464,8 @@ export function hourlyEndMs(rain: Slot[], nowMs: number): number {
 }
 
 export function isMfPointUsable(fc: MfForecast, nowMs: number): boolean {
-  return !!fc.country && fc.country.startsWith('FR') && hourlyEndMs(fc.point.rain, nowMs) >= nowMs + MF_MIN_HOURLY_H * HOUR_MS
+  return !!fc.point && !!fc.country && fc.country.startsWith('FR')
+    && hourlyEndMs(fc.point.rain, nowMs) >= nowMs + MF_MIN_HOURLY_H * HOUR_MS
 }
 
 function slotsEndMs(slots: Slot[]): number {

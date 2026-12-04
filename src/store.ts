@@ -5,7 +5,7 @@ import {
   displayZone,
   estimatedTripMin,
   hourlyEndMs,
-  inFranceBounds,
+  inQuebecBounds,
   isMfPointUsable,
   routeLabel,
   MAX_TRIP_MIN,
@@ -25,9 +25,8 @@ import {
   type Trip,
 } from './lib/meteo'
 import {
-  fetchForecastMF,
+  fetchForecastECCC,
   fetchFutureRain,
-  fetchRain,
   fetchWeather,
   forgetFrameImages,
   loadFrameImage,
@@ -64,7 +63,7 @@ function lsRemove(key: string): void {
 function parsePlace(raw: unknown): Place | null {
   const p = raw as { name?: unknown; lat?: unknown; lon?: unknown } | null
   if (!p || typeof p.lat !== 'number' || typeof p.lon !== 'number') return null
-  if (!isFinite(p.lat) || !isFinite(p.lon) || !inFranceBounds(p.lat, p.lon)) return null
+  if (!isFinite(p.lat) || !isFinite(p.lon) || !inQuebecBounds(p.lat, p.lon)) return null
   const name = cleanName(p.name)
   return name ? { name, lat: p.lat, lon: p.lon } : null
 }
@@ -72,7 +71,7 @@ function parsePlace(raw: unknown): Place | null {
 function placeFromQuery(q: URLSearchParams, latKey: string, lonKey: string, nameKey: string): Place | null {
   const lat = parseFloat(q.get(latKey) ?? '')
   const lon = parseFloat(q.get(lonKey) ?? '')
-  if (!isFinite(lat) || !isFinite(lon) || !inFranceBounds(lat, lon)) return null
+  if (!isFinite(lat) || !isFinite(lon) || !inQuebecBounds(lat, lon)) return null
   return { name: cleanName(q.get(nameKey)) || coordsName(lat, lon), lat, lon }
 }
 
@@ -257,65 +256,42 @@ export async function refresh(fromButton = false): Promise<void> {
   const futP = fetchFutureRain().catch(() => null)
   const now = Date.now()
   const key = cacheKey(p, d)
-  const settled = <T>(x: PromiseSettledResult<T | null>): T | null => (x.status === 'fulfilled' ? x.value : null)
   const complete = !!forecast.value && (!d || !!forecastDest.value)
-  if (!fromButton && complete && forecastKey === key && forecastAt.value !== null && now - forecastAt.value < FORECAST_TTL_MS) {
-    const [r, rd] = await Promise.allSettled([fetchRain(p), d ? fetchRain(d) : Promise.resolve(null)])
+  const fresh = !fromButton && complete && forecastKey === key
+    && forecastAt.value !== null && now - forecastAt.value < FORECAST_TTL_MS
+  if (!fresh) {
+    const [f, fd, weather] = await Promise.allSettled([
+      fetchForecastECCC(p, now),
+      d ? fetchForecastECCC(d, now) : Promise.resolve(null),
+      fetchWeather(places, now),
+    ])
     if (seq !== refreshSeq) return
-    if (r.status === 'fulfilled') rainMF.value = r.value.entries
-    if (rd.status === 'fulfilled') rainMFDest.value = rd.value?.entries ?? null
-    if (r.status === 'fulfilled' || rd.status === 'fulfilled') fetchedAt.value = Date.now()
-  } else {
-  const abroad = (m: MfForecast | null) => !!m?.country && !m.country.startsWith('FR')
-  const earlyOm = places.filter((_, i) => abroad(i === 0 ? forecastMF.value : forecastMFDest.value))
-  const earlyP = earlyOm.length ? fetchWeather(earlyOm, now).catch(() => null) : null
-  const [r, rd, f, fd] = await Promise.allSettled([
-    fetchRain(p),
-    d ? fetchRain(d) : Promise.resolve(null),
-    fetchForecastMF(p, now),
-    d ? fetchForecastMF(d, now) : Promise.resolve(null),
-  ])
-  if (seq !== refreshSeq) return
-  const rain = settled(r)
-  const rainDest = settled(rd)
-  const fc = f.status === 'fulfilled' ? f.value : forecastMF.value
-  const fcDest = fd.status === 'fulfilled' ? fd.value : forecastMFDest.value
-  const points: (PointForecast | null)[] = [fc, fcDest].slice(0, places.length)
-    .map((m) => (m && isMfPointUsable(m, now) ? m.point : null))
-  const needOm = places.filter((_, i) => !points[i])
-  if (needOm.length) {
-    const got = new Map<Place, PointForecast>()
-    const early = earlyP ? await earlyP : null
-    early?.forEach((pt, i) => got.set(earlyOm[i], pt))
-    const missing = needOm.filter((pl) => !got.has(pl))
-    const om = missing.length ? await fetchWeather(missing, now).catch(() => null) : null
-    if (seq !== refreshSeq) return
-    om?.forEach((pt, i) => got.set(missing[i], pt))
-    points.forEach((pt, i) => { if (!pt) points[i] = got.get(places[i]) ?? null })
-  }
-  if (points[0]) {
-    forecastAt.value = now
-    forecastKey = key
-    displayZone.value = points[0].timezone ?? undefined
-    forecast.value = points[0]
-    forecastDest.value = points[1] ?? null
-    fetchedAt.value = Date.now()
-    lsSet(KEY_CACHE, JSON.stringify({ v: 2, at: fetchedAt.value, key, forecasts: points }))
-  } else if (!forecast.value) {
-    try {
-      const c = JSON.parse(lsGet(KEY_CACHE) ?? 'null')
-      if (c && c.v === 2 && Array.isArray(c.forecasts) && c.key === key && c.forecasts[0]) {
-        displayZone.value = c.forecasts[0].timezone ?? undefined
-        forecast.value = c.forecasts[0]
-        forecastDest.value = c.forecasts[1] ?? null
-        fetchedAt.value = c.at
-      }
-    } catch { /* entree corrompue */ }
-  }
-  rainMF.value = rain?.entries ?? null
-  rainMFDest.value = rainDest?.entries ?? null
-  forecastMF.value = fc
-  forecastMFDest.value = fcDest
+    const fc = f.status === 'fulfilled' ? f.value : forecastMF.value
+    const fcDest = fd.status === 'fulfilled' ? fd.value : forecastMFDest.value
+    const points: (PointForecast | null)[] = weather.status === 'fulfilled' ? weather.value : places.map(() => null)
+    if (points[0]) {
+      forecastAt.value = now
+      forecastKey = key
+      displayZone.value = points[0].timezone ?? undefined
+      forecast.value = points[0]
+      forecastDest.value = points[1] ?? null
+      fetchedAt.value = Date.now()
+      lsSet(KEY_CACHE, JSON.stringify({ v: 2, at: fetchedAt.value, key, forecasts: points }))
+    } else if (!forecast.value) {
+      try {
+        const c = JSON.parse(lsGet(KEY_CACHE) ?? 'null')
+        if (c && c.v === 2 && Array.isArray(c.forecasts) && c.key === key && c.forecasts[0]) {
+          displayZone.value = c.forecasts[0].timezone ?? undefined
+          forecast.value = c.forecasts[0]
+          forecastDest.value = c.forecasts[1] ?? null
+          fetchedAt.value = c.at
+        }
+      } catch { /* entree corrompue */ }
+    }
+    rainMF.value = null
+    rainMFDest.value = null
+    forecastMF.value = fc
+    forecastMFDest.value = fcDest
   }
   const fut = await futP
   if (seq !== refreshSeq) return

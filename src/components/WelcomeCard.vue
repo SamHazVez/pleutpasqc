@@ -7,11 +7,11 @@ import PlaceSearch from './PlaceSearch.vue'
 const { locating, message, locateMe, cancel } = useLocate()
 
 const EXAMPLES = [
-  { name: 'Paris', lat: 48.8566, lon: 2.3522 },
-  { name: 'Strasbourg', lat: 48.5734, lon: 7.7521 },
-  { name: 'Grenoble', lat: 45.1885, lon: 5.7245 },
-  { name: 'Nantes', lat: 47.2184, lon: -1.5536 },
-  { name: 'Bordeaux', lat: 44.8378, lon: -0.5792 },
+  { name: 'Montréal', lat: 45.5019, lon: -73.5674 },
+  { name: 'Québec', lat: 46.8139, lon: -71.208 },
+  { name: 'Sherbrooke', lat: 45.4042, lon: -71.8929 },
+  { name: 'Gatineau', lat: 45.4765, lon: -75.7013 },
+  { name: 'Trois-Rivières', lat: 46.3432, lon: -72.5432 },
 ]
 
 const FEATURES = [
@@ -22,7 +22,7 @@ const FEATURES = [
   },
   {
     title: 'Les 2 prochaines heures',
-    text: 'minute par minute avec le radar Météo-France, puis la suite de la journée heure par heure.',
+    text: 'minute par minute avec le radar et Open-Meteo, puis la suite de la journée heure par heure.',
     icon: 'M10 5v5l3 2M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16z',
   },
   {
@@ -72,6 +72,6 @@ function pickPlace(r: GeoResult): void {
         @click="choose(e)"
       >{{ e.name }}</button>
     </div>
-    <p class="mt-4 text-xs leading-4 text-dim [text-wrap:pretty]">France métropolitaine et pays voisins. Sans compte ni inscription : le lieu reste sur cet appareil, modifiable à tout moment en touchant son nom en haut de l'écran ou avec l'épingle sur la carte.</p>
+    <p class="mt-4 text-xs leading-4 text-dim [text-wrap:pretty]">Québec. Sans compte ni inscription : le lieu reste sur cet appareil, modifiable à tout moment en touchant son nom en haut de l'écran ou avec l'épingle sur la carte.</p>
   </section>
 </template>

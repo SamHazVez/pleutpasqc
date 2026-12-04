@@ -38,19 +38,28 @@
     }
     var inZone = function (p) {
       return !!p && typeof p.lat === 'number' && typeof p.lon === 'number'
-        && p.lat >= 41 && p.lat <= 51.5 && p.lon >= -5.5 && p.lon <= 10;
+        && p.lat >= 44.9 && p.lat <= 62.6 && p.lon >= -79.8 && p.lon <= -57.1;
     };
     if (!inZone(place)) return;
     var early = {};
-    var add = function (url) { var p = fetch(url); p.catch(function () {}); early[url] = p; };
-    var token = '__Wj7dVSTjV9YGu1guveLyDq0g7S7TfTjaHBTPTpO0kj8__';
-    [place, inZone(dest) ? dest : null].forEach(function (p) {
-      if (!p) return;
-      add('https://webservice.meteofrance.com/rain?lat=' + p.lat + '&lon=' + p.lon + '&token=' + token);
-      add('https://webservice.meteofrance.com/v2/forecast?lat=' + p.lat + '&lon=' + p.lon + '&lang=fr&token=' + token);
+    var add = function (url) {
+      if (early[url]) return;
+      var p = fetch(url); p.catch(function () {}); early[url] = p;
+    };
+    var places = [place, inZone(dest) ? dest : null].filter(function (p) { return !!p; });
+    var ecccBase = 'https://api.weather.gc.ca/collections/citypageweather-realtime/items';
+    places.forEach(function (p) {
+      var radius = 0.5;
+      add(ecccBase + '?f=json&lang=fr-CA&limit=100&bbox='
+        + [p.lon - radius, p.lat - radius, p.lon + radius, p.lat + radius].join(','));
     });
-    add('https://raw.githubusercontent.com/jlzdev/pleutpas/piaf/manifest.json');
-    add('https://raw.githubusercontent.com/jlzdev/pleutpas/data/manifest.json');
+    add('https://api.open-meteo.com/v1/forecast'
+      + '?latitude=' + places.map(function (p) { return p.lat; }).join(',')
+      + '&longitude=' + places.map(function (p) { return p.lon; }).join(',')
+      + '&minutely_15=precipitation,temperature_2m,apparent_temperature,wind_speed_10m,wind_direction_10m,wind_gusts_10m'
+      + '&hourly=precipitation_probability'
+      + '&forecast_days=2&timezone=auto&timeformat=unixtime');
+    add('https://raw.githubusercontent.com/SamHazVez/pleutpasqc/radar/manifest.json');
     window.__ppEarly = early;
   } catch (e) {}
 })();
@@ -59,22 +68,22 @@
 <meta name="apple-mobile-web-app-title" content="Pleut pas ?">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Pleut pas ? Je peux rouler à vélo ? Pluie en direct et prévision</title>
-<meta name="description" content="Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat : radar temps réel, pluie dans l'heure et prévision AROME Météo-France, minute par minute, en France et dans les pays voisins.">
-<link rel="canonical" href="https://pleutpas.fr/">
+<meta name="description" content="Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat : radar temps réel, pluie dans l'heure et prévisions.">
+<link rel="canonical" href="https://pleutpas.qc/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pleut pas ?">
 <meta property="og:title" content="Pleut pas ? Je peux rouler à vélo ?">
-<meta property="og:description" content="Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat par radar et prévisions Météo-France.">
-<meta property="og:url" content="https://pleutpas.fr/">
-<meta property="og:image" content="https://pleutpas.fr/og.jpg">
+<meta property="og:description" content="Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat par radar et prévisions.">
+<meta property="og:url" content="https://pleutpas.qc/">
+<meta property="og:image" content="https://pleutpas.qc/og.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="pleutpas.fr : la pluie au radar sur une carte du sud-ouest de la France. Je peux rouler ? La pluie en direct et la prévision, avant de partir.">
-<meta property="og:locale" content="fr_FR">
+<meta property="og:image:alt" content="pleutpas.qc : la pluie au radar sur une carte du Québec. Je peux rouler ? La pluie en direct et la prévision, avant de partir.">
+<meta property="og:locale" content="fr_CA">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://pleutpas.fr/og.jpg">
-<meta name="twitter:image:alt" content="pleutpas.fr : la pluie au radar sur une carte du sud-ouest de la France. Je peux rouler ? La pluie en direct et la prévision, avant de partir.">
+<meta name="twitter:image" content="https://pleutpas.qc/og.jpg">
+<meta name="twitter:image:alt" content="pleutpas.qc : la pluie au radar sur une carte du Québec Je peux rouler ? La pluie en direct et la prévision, avant de partir.">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/icon-maskable-192.png">
 <script type="application/ld+json">
@@ -83,15 +92,15 @@
   "@type": "WebApplication",
   "name": "Pleut pas ?",
   "alternateName": "Je peux rouler ?",
-  "url": "https://pleutpas.fr/",
-  "description": "Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat selon la pluie attendue sur la durée du trajet : radar en direct, pluie dans l'heure et prévisions Météo-France et Open-Meteo, France métropolitaine et pays voisins.",
+  "url": "https://pleutpas.qc/",
+  "description": "Est-ce que je peux prendre mon vélo, et sinon à quelle heure ? Verdict immédiat selon la pluie attendue sur la durée du trajet : radar en direct, pluie dans l'heure et prévisions.",
   "applicationCategory": "WeatherApplication",
   "operatingSystem": "Any",
   "browserRequirements": "Requires JavaScript",
   "inLanguage": "fr",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
-  "image": "https://pleutpas.fr/icons/icon-512.png"
+  "image": "https://pleutpas.qc/icons/icon-512.png"
 }
 </script>
 </head>
@@ -103,16 +112,15 @@
 <main class="mx-auto max-w-[640px] px-3.5 pt-1.5 text-sm text-dim desk:max-w-[860px]">
 <p>Pleut pas ? répond à une question simple : partir maintenant, ou plutôt à quelle heure ? Le verdict, OUI, BRUINE ou PLUIE, dépend de la pluie attendue sur la durée de ton trajet.</p>
 <ul class="mt-2 list-disc pl-5">
-<li>La pluie de la dernière heure au radar, puis la prévision minute par minute (Météo-France pluie dans l'heure, PIAF et AROME), puis la prévision Météo-France heure par heure (Open-Meteo hors de France).</li>
-<li>À titre d'information sous le verdict : orage, neige, risque de verglas ou brouillard annoncés par Météo-France pour les deux prochaines heures, et heure du lever du jour ou de la tombée de la nuit.</li>
-<li>Les deux prochaines heures en cases de cinq minutes, puis la suite de la journée heure par heure, à partir de maintenant ou de l'heure de départ choisie en touchant une case des deux prochaines heures, ou "Départ maintenant" au bas du verdict. En bas de page, la tendance des quatre jours suivants pour un départ le matin et le soir, aux heures de ton choix (France seulement).</li>
+<li>La pluie observée au radar puis sa prévision par extrapolation, complétées par les précipitations à 15 minutes et la probabilité de pluie d'Open-Meteo.</li>
+<li>À titre d'information sous le verdict : conditions horaires et alertes d'Environnement et Changement climatique Canada, ainsi que l'heure du lever du jour ou de la tombée de la nuit.</li>
+<li>Les deux prochaines heures en cases de cinq minutes, puis la suite de la journée heure par heure, à partir de maintenant ou de l'heure de départ choisie en touchant une case des deux prochaines heures, ou "Départ maintenant" au bas du verdict. En bas de page, la tendance des quatre jours suivants pour un départ le matin et le soir, aux heures de ton choix.</li>
 <li>Avec une arrivée, ajoutée en touchant le nom du lieu en haut de l'écran, la pluie est lue tout le long du trajet, en ligne droite, à l'heure où tu passes à chaque endroit (précision d'environ 2 km). La durée proposée dépend de ton mode de déplacement, à pied, à vélo ou en vélo électrique, à régler dans les préférences.</li>
-<li>France métropolitaine et pays voisins, choix de la ville, géolocalisation ou épingle posée sur la carte, lieux et trajets favoris rappelés d'un appui, installable comme une application sur le téléphone.</li>
+<li>Québec, choix de la ville, géolocalisation ou épingle posée sur la carte, lieux et trajets favoris rappelés d'un appui, installable comme une application sur le téléphone.</li>
 </ul>
 <p class="mt-2">Le site a besoin de JavaScript pour afficher la météo.</p>
 </main>
 </div>
 <script type="module" src="/src/main.ts"></script>
-<script data-goatcounter="https://pleutpas.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

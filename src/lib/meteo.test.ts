@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   bearingDeg, cleanName, clockParts, computeVerdict, coordsName, dayCells, departureMs, displayZone, distanceKm,
   estimatedTripMin, fmtConditions, travelModeOf, fmtDay, fmtDayHM, fmtHM, fmtMinutes, fmtMm, fmtWeatherNote, hourlyEndMs,
-  inFranceBounds, intensityColor, intensityWord, isMfPointUsable, mfLevelMm, nextWetSlotMs, placeTown, radarNowMm,
+  inQuebecBounds, intensityColor, intensityWord, isMfPointUsable, mfLevelMm, nextWetSlotMs, placeTown, radarNowMm,
   relativeWindWord, routeLabel, routeLabels, spanAt, STEP_5MIN_MS, timelineCells, timelineEndMs, tripPositions, windWord,
   weatherNoteAt, weatherNote, zonedTimeMs, HOUR_MS, outlookDays, outlookMinutesOf, fmtClockMin,
   type FrameSample, type MfEntry, type MfForecast, type PointForecast, type Slot, type Trip,
@@ -99,8 +99,8 @@ describe('lieux', () => {
     expect(cleanName('x'.repeat(80))).toHaveLength(60)
     expect(cleanName(42)).toBe('')
     expect(coordsName(47.2378, 6.0241)).toBe('47.24 6.02')
-    expect(inFranceBounds(47, 6)).toBe(true)
-    expect(inFranceBounds(52.5, 13.4)).toBe(false)
+    expect(inQuebecBounds(45.5, -73.6)).toBe(true)
+    expect(inQuebecBounds(40.7, -74)).toBe(false)
   })
   it('distances, durée estimée et cap', () => {
     expect(distanceKm(A, B)).toBeCloseTo(43.4, 0)
