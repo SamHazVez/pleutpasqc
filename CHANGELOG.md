@@ -1,12 +1,14 @@
 # Changelog
 
-*Changelog de la version originale de France*
-
 Les changements notables du site sont consignés ici. Les versions suivent le principe de
 [SemVer](https://semver.org/lang/fr/) et chaque version publiée correspond à un tag git
 `vX.Y.Z`, qui déclenche le déploiement sur https://pleutpas.fr.
 
 ## [Non publié]
+
+## [1.20.1.Q] - 2026-12-04
+
+- Mise à jour de la version météo Québec
 
 ## [1.20.1] - 2026-12-01
 
