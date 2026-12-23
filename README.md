@@ -14,7 +14,7 @@ l'heure où l'on passe à chaque endroit, et le vent devient "de face", "de dos"
 travers", la durée proposée suit le mode de déplacement réglé dans les préférences : à pied, à vélo ou en vélo électrique),
 zone couverte : Québec
 
-Site 100 % statique, en ligne sur https://samhazvez.github.io/pleutpasqc/
+Site 100 % statique, en ligne sur https://ypleutu.ca/
 
 ## Données
 
