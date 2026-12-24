@@ -23,7 +23,7 @@ function preloadChunks(names: string[]): Plugin {
 }
 
 export default defineConfig({
-  base: '/pleutpasqc/',
+  base: '/',
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     preloadChunks(['RadarCard']),
@@ -33,8 +33,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icons/icon.svg', 'icons/icon-192.png'],
       manifest: {
-        name: 'Pleut pas ?',
-        short_name: 'Pleut pas',
+        name: 'Y pleut-tu ?',
+        short_name: 'Y pleut-tu',
         description: 'Est-ce que je peux prendre mon velo, et sinon a quelle heure ?',
         lang: 'fr',
         start_url: '.',
